@@ -36,5 +36,5 @@ do
       --refine_layers 1 \
       --refine_lr 1e-4 \
       --retrieval_num 50 \
-      --itr 1 --batch_size 32 --learning_rate 0.0001 #>logs/tmp/$model_name'_ETTh1_'$seq_len'_'$pred_len.log
+      --itr 1 --batch_size 32 --learning_rate 0.0001 >logs/tmp/$model_name'_ETTh1_'$seq_len'_'$pred_len.log
 done

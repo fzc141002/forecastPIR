@@ -18,6 +18,49 @@ import warnings
 
 warnings.filterwarnings('ignore')
 
+class LineDataLoader(Dataset):
+    def __init__(self, root_path, flag="train"):
+        self.flag = flag
+        self.scaler = StandardScaler()
+
+        train_data_X = pd.read_csv(os.path.join(root_path, 'train_seq_data__X.csv'))
+        train_data_y = pd.read_csv(os.path.join(root_path, 'train_seq_data__y.csv'))
+        test_data_X = pd.read_csv(os.path.join(root_path, 'test_seq_data__X.csv'))
+        test_data_y = pd.read_csv(os.path.join(root_path, 'test_seq_data__X.csv'))
+
+        self.scaler.fit(train_data_X)
+        train_data = self.scaler.transform(train_data_X)
+        test_data = self.scaler.transform(test_data_X)
+
+        self.train = train_data
+        self.test = test_data
+        data_len = len(self.train)
+        self.val = self.train[(int)(data_len * 0.8):]
+        self.train_labels = train_data_y
+        self.test_labels = test_data_y
+        self.val_labels = train_data_y[(int)(data_len * 0.8):]
+        print("test:", self.test.shape)
+        print("train:", self.train.shape)
+
+    def __len__(self):
+        """
+        Number of images in the object dataset.
+        """
+        if self.flag == "train":
+            return self.train.shape[0]
+        elif (self.flag == 'val'):
+            return self.val.shape[0]
+        else:
+            return self.test.shape[0]
+
+    def __getitem__(self, index):
+        if self.flag == "train":
+            return np.float32(self.train[index,:]), np.float32(self.train_labels[index,:])
+        elif (self.flag == 'val'):
+            return np.float32(self.val[index,:]), np.float32(self.val_labels[index,:])
+        else:
+            return np.float32(self.test[index,:]), np.float32(self.test_labels[index,:])
+
 class Dataset_ETT_hour(Dataset):
     def __init__(self, root_path, flag='train', size=None,
                  features='S', data_path='ETTh1.csv',

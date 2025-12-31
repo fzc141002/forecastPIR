@@ -32,5 +32,5 @@ do
       --dropout 0.1 \
       --des 'Exp' \
       --train_epochs 100 \
-      --itr 1 --batch_size 32 --learning_rate 0.0001 #>logs/LongForecasting/$model_name/'ETTh1_'$seq_len'_'$pred_len.log
+      --itr 1 --batch_size 32 --learning_rate 0.0001 >logs/LongForecasting/$model_name/'ETTh1_'$seq_len'_'$pred_len.log
 done

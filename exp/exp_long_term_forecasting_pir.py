@@ -332,7 +332,7 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
         #     os.makedirs(folder_path)
 
         mae, mse, rmse, mape, mspe = metric(preds, trues)
-        print('mse:{}, mae:{}'.format(mse, mae))
+        print('mse:{}, mae:{}, mape:{}'.format(mse, mae, mape))
         # f = open("result_long_term_forecast.txt", 'a')
         # f.write(setting + "  \n")
         # f.write('mse:{}, mae:{}'.format(mse, mae))

@@ -12,7 +12,7 @@ root_path_name=./dataset/ETT-small/
 data_path_name=ETTh1.csv
 data_name=ETTh1
 
-for pred_len in 96 192 336 720
+for pred_len in 96 #192 336 720
 do
     python -u run.py \
       --is_training 1 \

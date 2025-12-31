@@ -171,7 +171,7 @@ if __name__ == '__main__':
 
             print('>>>>>>>testing : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
             torch.cuda.empty_cache()
-            mae, mse = exp.test(setting)
+            mae, mse, _ = exp.test(setting)
             mae_list.append(mae)
             mse_list.append(mse)
             torch.cuda.empty_cache()
