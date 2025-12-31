@@ -112,50 +112,57 @@ class FeatureNormalizer:
 
 
 class QualityEstimator(nn.Module):
-    """质量估计器 - 简化版"""
+    """质量估计器 - 与PIR.py保持一致"""
 
     def __init__(self, config):
         super(QualityEstimator, self).__init__()
 
         self.seq_proj = nn.Linear(config.seq_len, config.refine_d_model)
         self.pred_proj = nn.Linear(config.pred_len, config.refine_d_model)
+        self.activation = nn.Sigmoid()
 
-        # 简化的质量估计网络
-        self.quality_net = nn.Sequential(
-            nn.Linear(2 * config.refine_d_model, config.refine_d_model),
-            nn.ReLU(),
+        # 损失估计网络 - 与原始PIR保持一致
+        self.loss_estimation = nn.Sequential(
+            nn.Linear(3 * config.refine_d_model, config.refine_d_model),
+            nn.GELU(),
             nn.Linear(config.refine_d_model, 1),
-            nn.Sigmoid()
+            nn.ReLU()
         )
 
-        # 检索权重网络 - 修复维度匹配问题
-        # 输入维度应该是 enc_in，而不是 retrieval_num
-        self.retrieval_net = nn.Sequential(
-            nn.Linear(config.enc_in, config.refine_d_model),
-            nn.ReLU(),
-            nn.Linear(config.refine_d_model, 1),
-            nn.Sigmoid()
+        # 质量估计 - 与原始PIR保持一致
+        self.quality_estimation = nn.Sequential(
+            nn.Linear(1, 1),
+            self.activation
         )
 
-    def forward(self, x_enc, x_pred, sims):
-        """前向传播"""
+        # 检索权重网络 - 与原始PIR保持一致
+        self.retrieval_weight = nn.Sequential(
+            nn.Linear(config.retrieval_num + 1, config.refine_d_model),
+            nn.GELU(),
+            nn.Linear(config.refine_d_model, 1),
+            self.activation
+        )
+
+        # 初始化质量估计层的权重 - 与原始PIR保持一致
+        self.quality_estimation[0].weight = nn.Parameter(torch.ones(1, 1))
+        self.quality_estimation[0].bias = nn.Parameter(torch.zeros(1, ))
+
+    def forward(self, x_enc, x_pred, sims, channel_indicator):
+        """前向传播 - 与原始PIR保持一致"""
         # 投影
         x_enc_proj = self.seq_proj(x_enc.permute(0, 2, 1))  # [bs, enc_in, d_model]
         x_pred_proj = self.pred_proj(x_pred.permute(0, 2, 1))  # [bs, enc_in, d_model]
 
-        # 拼接特征
-        combined = torch.cat([x_enc_proj, x_pred_proj], dim=-1)  # [bs, enc_in, 2*d_model]
+        # 损失估计 - 拼接三个特征：输入序列、预测结果、通道指示器
+        loss_estimated = self.loss_estimation(torch.cat([x_enc_proj, x_pred_proj, channel_indicator], dim=-1))
 
-        # 计算权重
-        alpha = self.quality_net(combined).permute(0, 2, 1)  # [bs, 1, enc_in]
+        # 质量评估 - 将估计的损失转换为质量分数
+        alpha = self.quality_estimation(loss_estimated).permute(0, 2, 1)  # [bs, 1, enc_in]
 
-        # 处理sims张量：sims形状为[bs, enc_in, actual_k]
-        # 我们需要将其转换为每个样本每个通道的标量值
-        # 使用平均池化将retrieval维度压缩为标量
-        sims_pooled = torch.mean(sims, dim=2)  # [bs, enc_in] - 对retrieval维度取平均
-        beta = self.retrieval_net(sims_pooled).permute(0, 1).unsqueeze(1)  # [bs, 1, enc_in]
+        # 检索权重计算 - 结合损失估计和相似度
+        beta = self.retrieval_weight(torch.cat([loss_estimated, sims], dim=-1)).permute(0, 2, 1)  # [bs, 1, enc_in]
 
-        return alpha, beta
+        return loss_estimated, alpha, beta
 
 
 class PIRRefiner(nn.Module):
@@ -192,28 +199,6 @@ class PIRRefiner(nn.Module):
         return output
 
 
-class PIRDataset(Dataset):
-    """PIR数据集 - 简化版"""
-
-    def __init__(self, input_sequences, initial_predictions, true_targets, metadata=None):
-        self.input_sequences = torch.FloatTensor(input_sequences)
-        self.initial_predictions = torch.FloatTensor(initial_predictions)
-        self.true_targets = torch.FloatTensor(true_targets)
-        self.metadata = metadata  # 包含线路信息和日期
-
-    def __len__(self):
-        return len(self.input_sequences)
-
-    def __getitem__(self, idx):
-        return {
-            'x_enc': self.input_sequences[idx],
-            'x_pred': self.initial_predictions[idx],
-            'y_true': self.true_targets[idx],
-            'index': idx,
-            'metadata': self.metadata[idx] if self.metadata is not None else None
-        }
-
-
 class PIROptimizedModel(nn.Module):
     """PIR优化模型 - 主模型"""
 
@@ -232,6 +217,11 @@ class PIROptimizedModel(nn.Module):
 
         # 特征归一化器
         self.normalizer = FeatureNormalizer(config.normalization_method)
+
+        # 通道指示器 - 与原始PIR保持一致
+        self.channel_indicator = nn.Parameter(
+            torch.randn(config.enc_in, config.refine_d_model) + torch.ones(config.enc_in, config.refine_d_model)
+        )
 
     def construct_index(self, num):
         """构建检索索引"""
@@ -279,14 +269,6 @@ class PIROptimizedModel(nn.Module):
         dis_topk, indices_topk = torch.topk(similarities, dim=2, k=actual_k)
         sims = dis_topk.permute(1, 0, 2)  # [bs, enc_in, actual_k]
 
-        # 如果actual_k小于期望的k，用零填充 - 但sims应该保持[bs, enc_in, actual_k]的形状
-        # 我们不需要填充sims，因为QualityEstimator现在期望enc_in维度
-        # 所以我们需要重新调整sims的维度以匹配QualityEstimator的期望
-
-        # 为了与QualityEstimator兼容，我们需要将sims转换为[bs, retrieval_num, enc_in]
-        # 但实际上我们应该修改QualityEstimator来处理正确的维度
-        pass  # 暂时保持sims为[bs, enc_in, actual_k]
-
         probs_topk = torch.softmax(dis_topk, dim=2).unsqueeze(-1)  # [enc_in, bs, actual_k, 1]
 
         # 获取对应的值，修复维度问题
@@ -319,7 +301,9 @@ class PIROptimizedModel(nn.Module):
         refine_out = self.refiner(x_pred)
 
         # 3. 质量估计和权重计算
-        alpha, beta = self.quality_estimator(x_enc, x_pred, sims)
+        bs = x_enc.shape[0]
+        channel_indicator_expanded = self.channel_indicator.unsqueeze(0).repeat(bs, 1, 1)
+        loss_estimated, alpha, beta = self.quality_estimator(x_enc, x_pred, sims, channel_indicator_expanded)
 
         # 4. 自适应融合
         alpha_expanded = alpha.expand(-1, x_pred.shape[1], -1)
@@ -327,7 +311,31 @@ class PIROptimizedModel(nn.Module):
 
         enhanced_pred = x_pred + alpha_expanded * refine_out + beta_expanded * retrieval_results
 
-        return enhanced_pred
+        return enhanced_pred, (x_pred, loss_estimated)
+
+
+class PIRDataset(Dataset):
+    """PIR数据集 - 简化版"""
+
+    def __init__(self, input_sequences, initial_predictions, true_targets, metadata=None):
+        self.input_sequences = torch.FloatTensor(input_sequences)
+        self.initial_predictions = torch.FloatTensor(initial_predictions)
+        self.true_targets = torch.FloatTensor(true_targets)
+        self.metadata = metadata  # 包含线路信息和日期
+
+    def __len__(self):
+        return len(self.input_sequences)
+
+    def __getitem__(self, idx):
+        return {
+            'x_enc': self.input_sequences[idx],
+            'x_pred': self.initial_predictions[idx],
+            'y_true': self.true_targets[idx],
+            'index': idx,
+            'metadata': self.metadata[idx] if self.metadata is not None else None
+        }
+
+
 
 
 class PIROptimizedTrainer:
@@ -454,7 +462,7 @@ class PIROptimizedTrainer:
                 x_pred = batch['x_pred'].to(self.device)
                 y_true = batch['y_true'].to(self.device)
 
-                enhanced_pred = self.model(x_enc, x_pred, mode='inference')
+                enhanced_pred, (original_pred, loss_estimated) = self.model(x_enc, x_pred, mode='inference')
                 val_loss = self.criterion(enhanced_pred, y_true)
                 total_val_loss += val_loss.item()
 
@@ -479,7 +487,7 @@ class PIROptimizedTrainer:
 
                 self.optimizer.zero_grad()
 
-                enhanced_pred = self.model(x_enc, x_pred, mode='inference')
+                enhanced_pred, (original_pred, loss_estimated) = self.model(x_enc, x_pred, mode='inference')
                 loss = self.criterion(enhanced_pred, y_true)
 
                 loss.backward()
@@ -525,6 +533,7 @@ class PIROptimizedTrainer:
         all_enhanced_preds = []
         all_original_preds = []
         all_true_targets = []
+        all_loss_estimated = []  # 新增：保存loss_estimated
         all_indices = []
         all_metadata = []
 
@@ -534,7 +543,7 @@ class PIROptimizedTrainer:
                 x_pred = batch['x_pred'].to(self.device)
                 y_true = batch['y_true'].to(self.device)
 
-                enhanced_pred = self.model(x_enc, x_pred, mode='inference')
+                enhanced_pred, (original_pred, loss_estimated) = self.model(x_enc, x_pred, mode='inference')
 
                 # 反归一化
                 enhanced_pred_denorm = self.model.normalizer.inverse_transform(enhanced_pred.cpu().numpy())
@@ -544,6 +553,7 @@ class PIROptimizedTrainer:
                 all_enhanced_preds.append(enhanced_pred_denorm)
                 all_original_preds.append(x_pred_denorm)
                 all_true_targets.append(y_true_denorm)
+                all_loss_estimated.append(loss_estimated.cpu().numpy())  # 新增：保存loss_estimated
                 all_indices.extend(batch['index'].tolist())
 
                 # 收集元数据
@@ -554,11 +564,12 @@ class PIROptimizedTrainer:
         enhanced_preds = np.concatenate(all_enhanced_preds, axis=0)
         original_preds = np.concatenate(all_original_preds, axis=0)
         true_targets = np.concatenate(all_true_targets, axis=0)
+        loss_estimated_all = np.concatenate(all_loss_estimated, axis=0)  # 新增：合并loss_estimated
 
         # 保存结果
-        return self._save_detailed_results(enhanced_preds, original_preds, true_targets, all_indices, all_metadata)
+        return self._save_detailed_results(enhanced_preds, original_preds, true_targets, loss_estimated_all, all_indices, all_metadata)
 
-    def _save_detailed_results(self, enhanced_preds, original_preds, true_targets, indices, metadata):
+    def _save_detailed_results(self, enhanced_preds, original_preds, true_targets, loss_estimated, indices, metadata):
         """保存详细结果，包含线路信息和日期"""
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -581,6 +592,7 @@ class PIROptimizedTrainer:
                 'original_prediction': original_val,
                 'enhanced_prediction': enhanced_val,
                 'true_value': true_val,
+                'loss_estimated': float(loss_estimated[i]) if i < len(loss_estimated) else 0.0,  # 新增：loss_estimated
                 'improvement': improvement,
                 'improvement_percentage': improvement_pct,
                 'original_error': abs(original_val - true_val),
@@ -621,21 +633,37 @@ class PIROptimizedTrainer:
         results_file = os.path.join(self.config.results_dir, f'pir_optimized_results_{timestamp}.csv')
         results_df.to_csv(results_file, index=False, encoding='utf-8')
 
+        # 保存loss_estimated的numpy文件
+        loss_estimated_file = os.path.join(self.config.results_dir, f'pir_loss_estimated_{timestamp}.npy')
+        np.save(loss_estimated_file, loss_estimated)
+        
+        # 保存alpha和beta权重
+        alpha_beta_file = os.path.join(self.config.results_dir, f'pir_alpha_beta_{timestamp}.npy')
+        # 这里需要获取alpha和beta值，由于它们是在模型内部计算的，我们需要重新运行一次前向传播来获取
+        # 为了简化，我们暂时不保存alpha和beta，或者可以在后续版本中实现
+
         # 计算总体统计
         total_samples = len(results_data)
         improved_samples = sum(1 for r in results_data if r['improvement_percentage'] > 0)
         avg_improvement = np.mean([r['improvement_percentage'] for r in results_data])
+        
+        # 计算loss_estimated的统计
+        avg_loss_estimated = np.mean([r['loss_estimated'] for r in results_data])
 
         print(f"结果已保存到: {results_file}")
+        print(f"loss_estimated已保存到: {loss_estimated_file}")
         print(f"总样本数: {total_samples}")
         print(f"改进样本数: {improved_samples} ({improved_samples / total_samples * 100:.1f}%)")
         print(f"平均改进百分比: {avg_improvement:.2f}%")
+        print(f"平均损失估计: {avg_loss_estimated:.4f}")
 
         return {
             'results_file': results_file,
+            'loss_estimated_file': loss_estimated_file,
             'total_samples': total_samples,
             'improved_samples': improved_samples,
-            'avg_improvement': avg_improvement
+            'avg_improvement': avg_improvement,
+            'avg_loss_estimated': avg_loss_estimated
         }
 
     def _save_model(self, epoch, loss):
