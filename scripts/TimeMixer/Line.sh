@@ -22,7 +22,7 @@ do
       --model $model_name \
       --backbone $model_name \
       --data $data_name \
-      --features M \
+      --features MS \
       --seq_len $seq_len \
       --pred_len $pred_len \
       --enc_in 3 \
@@ -31,8 +31,9 @@ do
       --d_model 16 \
       --d_ff 32 \
       --dropout 0.1 \
+      --channel_independence 1 \
       --des 'Exp' \
-      --train_epochs 5 \
+      --train_epochs 10 \
       --down_sampling_layers 3 \
       --down_sampling_method avg \
       --down_sampling_window 2 \
