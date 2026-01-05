@@ -165,7 +165,7 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
             self.model.load_state_dict(torch.load(best_model_path))
 
         self.prepare_retrieval_index(train_data_retrieval, train_loader_retrieval)
-        person_sim = torch.FloatTensor(train_data.get_person_similarity()).to(self.device)
+        # person_sim = torch.FloatTensor(train_data.get_person_similarity()).to(self.device)
         criterion_MAE = nn.L1Loss()
         criterion_quality = nn.MSELoss(reduction='none')
 

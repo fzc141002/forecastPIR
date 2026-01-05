@@ -62,6 +62,7 @@ class TimeSeriesProcessor:
                        'volume_detail', 'linked_volume_detail', 'forecast_value']
             df = pd.read_csv(file_path, usecols=usecols)
             print(f"原始数据形状: {df.shape}")
+            print("数据类型:\n", df[self.feature_cols].dtypes)
             return df
         except Exception as e:
             print(f"数据加载失败: {e}")
@@ -171,7 +172,7 @@ class TimeSeriesProcessor:
             lambda x: x.fillna(x.median())
         )
         # 通道内全为空则用整体均值填充
-        cleaned_df['forecast_value'].fillna(cleaned_df['forecast_value'].mean())
+        cleaned_df['forecast_value'] = cleaned_df['forecast_value'].fillna(cleaned_df['forecast_value'].mean())
         # linked_volume_detail没有缺失值，不用处理
 
         # 3. 处理负值（体积不能为负）
@@ -308,6 +309,13 @@ class TimeSeriesProcessor:
         # 3个数字序列特征在无发运下，是简单填0，后续可以考虑把上游和场地预报补充上真值
         # 没连接上数和无发运的都是0，也合理
         group_supple[self.feature_cols] = group_supple[self.feature_cols].fillna(0)
+
+        # column_name = 'line_code'
+        # has_nulls = group_supple[column_name].isnull().any()
+        # if has_nulls:
+        #     null_count = group_supple[column_name].isnull().sum()
+        #     print(f"列 '{column_name}' 有空值: {null_count} 个")
+
         return group_supple
 
     def create_sequences(self, df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
@@ -339,10 +347,10 @@ class TimeSeriesProcessor:
 
             # 实际仅支持pred_length=1。如果pred_length>1，还需要考虑目标序列的时间连续性
             for i in range(len(channel_data) - 1, self.seq_length - 1, -1):
-                # 相对于某个目标时间，如果特征太稀疏，则跳过
+                # 相对于某个目标时间，如果特征太稀疏，则跳过。必须包含等于，防止刚好补充的全是空值
                 day_diff = channel_data.iloc[i][self.time_col] - channel_data.iloc[i - self.seq_length][self.time_col]
-                if  day_diff > pd.Timedelta(days=self.seq_length * 2):
-                    print(f"通道 {channel} 的目标样本 {channel_data.iloc[i][self.time_col]} 特征稀疏: {day_diff.days} > {self.seq_length * 2}")
+                if  day_diff >= pd.Timedelta(days=self.seq_length * 2):
+                    print(f"通道 {channel} 的目标样本 {channel_data.iloc[i][self.time_col]} 特征稀疏: {day_diff.days} >= {self.seq_length * 2}")
                     continue
 
                 if day_diff == pd.Timedelta(days=self.seq_length):
@@ -382,7 +390,59 @@ class TimeSeriesProcessor:
 
         return X, y
 
-    def process_pipeline(self, file_path: str, save_path: Optional[str] = None) -> Tuple[np.ndarray, np.ndarray, Dict]:
+
+    def create_dense_sequences(self, df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
+        """
+        创建时间序列序列
+        输出形状: [通道, 序列长度, 特征]
+        """
+        sequences = []
+        targets = []
+
+        df[self.time_col] = pd.to_datetime(df[self.time_col])
+
+        print(f"原通道数量: {len(df[self.channel_col].unique())}")
+        df = df.groupby(self.channel_col).filter(lambda x: len(x) >= self.total_length)
+        print(f"删除数据长度不足的通道后: {len(df[self.channel_col].unique())}")
+
+        for channel in df[self.channel_col].unique():
+            channel_data = df[df[self.channel_col] == channel].copy()
+            channel_data = channel_data.sort_values(self.time_col)
+
+            # 创建序列
+            channel_sequences = []
+            channel_targets = []
+
+            # 实际仅支持pred_length=1。如果pred_length>1，还需要考虑目标序列的时间连续性
+            for i in range(len(channel_data) - 1, self.seq_length - 1, -1):
+                # 相对于某个目标时间，如果特征太稀疏，则跳过。必须包含等于，防止刚好补充的全是空值
+                day_diff = channel_data.iloc[i][self.time_col] - channel_data.iloc[i - self.seq_length][self.time_col]
+
+                if day_diff == pd.Timedelta(days=self.seq_length):
+                    # 直接提取序列
+                    sequence = channel_data.iloc[i - self.seq_length:i]
+                    target = channel_data.iloc[i:i + self.pred_length]
+
+                    channel_sequences.append(sequence)
+                    channel_targets.append(target)
+
+            if channel_sequences:
+                sequences.extend(channel_sequences)
+                targets.extend(channel_targets)
+                # channel_names.extend([channel] * len(channel_sequences))
+
+        merged_sequence_df = pd.concat(sequences, ignore_index=True)
+        X = self.feature_engineering(merged_sequence_df)
+        merged_target_df = pd.concat(targets, ignore_index=True)
+        y = self.feature_engineering(merged_target_df)
+
+        print(f"序列数据形状: X={X.shape}, y={y.shape}")
+        print(f"通道数量: {len(df[self.channel_col].unique())}")
+        print(f"有效序列数量: {len(merged_target_df[self.channel_col].unique())}")
+
+        return X, y
+
+    def process_pipeline(self, file_path: str, save_path: Optional[str] = None) -> Tuple[pd.DataFrame, pd.DataFrame, Dict]:
         """
         完整的数据处理流程
         """
@@ -410,7 +470,8 @@ class TimeSeriesProcessor:
 
         # 6. 创建序列
         print("6. 创建序列...")
-        X, y = self.create_sequences(cleaned_df)
+        # X, y = self.create_sequences(cleaned_df)
+        X, y = self.create_dense_sequences(cleaned_df)
 
         # 7. 数据质量报告
         quality_report = {
@@ -426,6 +487,10 @@ class TimeSeriesProcessor:
 
         print("=== 数据处理完成 ===")
         print(f"最终输出形状: X={X.shape}, y={y.shape}")
+
+        print("\n最终空值统计:")
+        print(X.isnull().sum())
+        print(y.isnull().sum())
 
         # 保存处理结果
         if save_path:
@@ -448,8 +513,8 @@ if __name__ == "__main__":
 
     # 处理数据
     X, y, report = processor.process_pipeline(
-        file_path='./line_data_test.csv',
-        save_path='./test_seq_data_'
+        file_path='./line_data_train.csv',
+        save_path='./train_seq_data_dense_'
     )
 
     # 打印数据质量报告

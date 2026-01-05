@@ -18,27 +18,55 @@ import warnings
 
 warnings.filterwarnings('ignore')
 
+
 class LineDataLoader(Dataset):
-    def __init__(self, root_path, flag="train"):
+    def __init__(self, root_path, flag='train', size=None,
+                 features='S', data_path='ETTh1.csv',
+                 target='OT', scale=True, timeenc=0, freq='h',
+                 seasonal_patterns=None, percent=100, output_index=False, stride=1):
         self.flag = flag
         self.scaler = StandardScaler()
 
-        train_data_X = pd.read_csv(os.path.join(root_path, 'train_seq_data__X.csv'))
-        train_data_y = pd.read_csv(os.path.join(root_path, 'train_seq_data__y.csv'))
+        self.seq_len = size[0]
+        self.label_len = size[1]
+        self.pred_len = size[2]
+
+        seq_feat = ['linked_volume_detail', 'forecast_value', 'volume_detail']
+        time_feat = ['month', 'day', 'dayofweek', 'quarter', 'is_weekend']
+
+        train_data_X = pd.read_csv(os.path.join(root_path, 'train_seq_data_dense__X.csv'))
+        train_data_y = pd.read_csv(os.path.join(root_path, 'train_seq_data_dense__y.csv'))
         test_data_X = pd.read_csv(os.path.join(root_path, 'test_seq_data__X.csv'))
-        test_data_y = pd.read_csv(os.path.join(root_path, 'test_seq_data__X.csv'))
+        test_data_y = pd.read_csv(os.path.join(root_path, 'test_seq_data__y.csv'))
 
-        self.scaler.fit(train_data_X)
-        train_data = self.scaler.transform(train_data_X)
-        test_data = self.scaler.transform(test_data_X)
+        # self.scaler.fit(train_data_X[seq_feat])
+        # train_data = self.scaler.transform(train_data_X[seq_feat])
+        # train_data_label = self.scaler.transform(train_data_y[seq_feat])
+        # test_data = self.scaler.transform(test_data_X[seq_feat])
+        # test_data_label = self.scaler.transform(test_data_y[seq_feat])
 
+        train_data = train_data_X[seq_feat].values
+        train_data_label = train_data_y[seq_feat].values
+        test_data = test_data_X[seq_feat].values
+        test_data_label = test_data_y[seq_feat].values
+
+        # 主时序数据
         self.train = train_data
         self.test = test_data
         data_len = len(self.train)
-        self.val = self.train[(int)(data_len * 0.8):]
-        self.train_labels = train_data_y
-        self.test_labels = test_data_y
-        self.val_labels = train_data_y[(int)(data_len * 0.8):]
+        self.val = train_data[int(data_len / self.seq_len * 0.8) * self.seq_len:]
+        self.train_labels = train_data_label
+        self.test_labels = test_data_label
+        self.val_labels = self.train_labels[int(data_len / self.seq_len * 0.8):]
+
+        # 外生变量
+        self.train_data_X_time_feat = train_data_X[time_feat].values
+        self.train_data_y_time_feat = train_data_y[time_feat].values
+        self.test_data_X_time_feat = test_data_X[time_feat].values
+        self.test_data_y_time_feat = test_data_y[time_feat].values
+        self.val_X_time_feat = self.train_data_X_time_feat[int(data_len / self.seq_len * 0.8) * self.seq_len:]
+        self.val_y_time_feat = self.train_data_y_time_feat[int(data_len / self.seq_len * 0.8):]
+
         print("test:", self.test.shape)
         print("train:", self.train.shape)
 
@@ -47,19 +75,26 @@ class LineDataLoader(Dataset):
         Number of images in the object dataset.
         """
         if self.flag == "train":
-            return self.train.shape[0]
-        elif (self.flag == 'val'):
-            return self.val.shape[0]
+            return self.train.shape[0] // self.seq_len
+        elif self.flag == 'val':
+            return self.val.shape[0] // self.seq_len
         else:
-            return self.test.shape[0]
+            return self.test.shape[0] // self.seq_len
 
     def __getitem__(self, index):
+
+        s_begin = index * self.seq_len
+        s_end = s_begin + self.seq_len
+        r_begin = index * self.pred_len
+        r_end = r_begin + self.pred_len
         if self.flag == "train":
-            return np.float32(self.train[index,:]), np.float32(self.train_labels[index,:])
-        elif (self.flag == 'val'):
-            return np.float32(self.val[index,:]), np.float32(self.val_labels[index,:])
+            # 这里给所有数值特征，默认最后一列是target列
+            return self.train[s_begin:s_end, :], self.train_labels[r_begin:r_end, :], self.train_data_X_time_feat[s_begin:s_end, :], self.train_data_y_time_feat[r_begin:r_end, :]
+        elif self.flag == 'val':
+            return self.val[s_begin:s_end, :], self.val_labels[r_begin:r_end, :], self.val_X_time_feat[s_begin:s_end, :], self.val_y_time_feat[r_begin:r_end, :]
         else:
-            return np.float32(self.test[index,:]), np.float32(self.test_labels[index,:])
+            return self.test[s_begin:s_end, :], self.test_labels[r_begin:r_end, :], self.test_data_X_time_feat[s_begin:s_end, :], self.test_data_y_time_feat[r_begin:r_end, :]
+
 
 class Dataset_ETT_hour(Dataset):
     def __init__(self, root_path, flag='train', size=None,

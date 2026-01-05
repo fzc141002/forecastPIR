@@ -249,7 +249,7 @@ class Exp_Long_Term_Forecast(Exp_Basic):
         #     os.makedirs(folder_path)
         #
         mae, mse, rmse, mape, mspe = metric(preds, trues)
-        print('mse:{}, mae:{}'.format(mse, mae))
+        print('mse:{}, mae:{}, mape:{}'.format(mse, mae, mape))
         # f = open("result_long_term_forecast.txt", 'a')
         # f.write(setting + "  \n")
         # f.write('mse:{}, mae:{}'.format(mse, mae))
@@ -257,8 +257,8 @@ class Exp_Long_Term_Forecast(Exp_Basic):
         # f.write('\n')
         # f.close()
         #
-        # np.save(folder_path + 'metrics.npy', np.array([mae, mse, rmse, mape, mspe]))
-        # np.save(folder_path + 'pred.npy', preds)
-        # np.save(folder_path + 'true.npy', trues)
+        np.save(folder_path + 'metrics.npy', np.array([mae, mse, rmse, mape, mspe]))
+        np.save(folder_path + 'pred.npy', preds)
+        np.save(folder_path + 'true.npy', trues)
 
         return mae, mse
