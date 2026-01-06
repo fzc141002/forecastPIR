@@ -61,15 +61,15 @@ class LineDataLoader(Dataset):
         self.val = train_data[split_size_X:]
         self.train_labels = train_data_label[:split_size_y]
         self.test_labels = test_data_label
-        self.val_labels = self.train_labels[split_size_y:]
+        self.val_labels = train_data_label[split_size_y:]
 
         # 外生变量
         self.train_data_X_time_feat = train_data_X[time_feat].values[:split_size_X]
         self.train_data_y_time_feat = train_data_y[time_feat].values[:split_size_y]
         self.test_data_X_time_feat = test_data_X[time_feat].values
         self.test_data_y_time_feat = test_data_y[time_feat].values
-        self.val_X_time_feat = self.train_data_X_time_feat[split_size_X:]
-        self.val_y_time_feat = self.train_data_y_time_feat[split_size_y:]
+        self.val_X_time_feat = train_data_X[time_feat].values[split_size_X:]
+        self.val_y_time_feat = train_data_y[time_feat].values[split_size_y:]
 
         print("test:", self.test.shape)
         print("train:", self.train.shape)
