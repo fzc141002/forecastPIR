@@ -26,6 +26,7 @@ class LineDataLoader(Dataset):
                  seasonal_patterns=None, percent=100, output_index=False, stride=1):
         self.flag = flag
         self.scaler = StandardScaler()
+        self.output_index = output_index
 
         self.seq_len = size[0]
         self.label_len = size[1]
@@ -51,21 +52,24 @@ class LineDataLoader(Dataset):
         test_data_label = test_data_y[seq_feat].values
 
         # 主时序数据
-        self.train = train_data
+        data_len = len(train_data)
+        split_size_X = int(data_len / self.seq_len * 0.8) * self.seq_len
+        split_size_y = int(data_len / self.seq_len * 0.8)
+
+        self.train = train_data[:split_size_X]
         self.test = test_data
-        data_len = len(self.train)
-        self.val = train_data[int(data_len / self.seq_len * 0.8) * self.seq_len:]
-        self.train_labels = train_data_label
+        self.val = train_data[split_size_X:]
+        self.train_labels = train_data_label[:split_size_y]
         self.test_labels = test_data_label
-        self.val_labels = self.train_labels[int(data_len / self.seq_len * 0.8):]
+        self.val_labels = self.train_labels[split_size_y:]
 
         # 外生变量
-        self.train_data_X_time_feat = train_data_X[time_feat].values
-        self.train_data_y_time_feat = train_data_y[time_feat].values
+        self.train_data_X_time_feat = train_data_X[time_feat].values[:split_size_X]
+        self.train_data_y_time_feat = train_data_y[time_feat].values[:split_size_y]
         self.test_data_X_time_feat = test_data_X[time_feat].values
         self.test_data_y_time_feat = test_data_y[time_feat].values
-        self.val_X_time_feat = self.train_data_X_time_feat[int(data_len / self.seq_len * 0.8) * self.seq_len:]
-        self.val_y_time_feat = self.train_data_y_time_feat[int(data_len / self.seq_len * 0.8):]
+        self.val_X_time_feat = self.train_data_X_time_feat[split_size_X:]
+        self.val_y_time_feat = self.train_data_y_time_feat[split_size_y:]
 
         print("test:", self.test.shape)
         print("train:", self.train.shape)
@@ -89,10 +93,16 @@ class LineDataLoader(Dataset):
         r_end = r_begin + self.pred_len
         if self.flag == "train":
             # 这里给所有数值特征，默认最后一列是target列
+            if self.output_index:
+                return self.train[s_begin:s_end, :], self.train_labels[r_begin:r_end, :], self.train_data_X_time_feat[s_begin:s_end, :], self.train_data_y_time_feat[r_begin:r_end, :], index
             return self.train[s_begin:s_end, :], self.train_labels[r_begin:r_end, :], self.train_data_X_time_feat[s_begin:s_end, :], self.train_data_y_time_feat[r_begin:r_end, :]
         elif self.flag == 'val':
+            if self.output_index:
+                return self.val[s_begin:s_end, :], self.val_labels[r_begin:r_end, :], self.val_X_time_feat[s_begin:s_end, :], self.val_y_time_feat[r_begin:r_end, :], index
             return self.val[s_begin:s_end, :], self.val_labels[r_begin:r_end, :], self.val_X_time_feat[s_begin:s_end, :], self.val_y_time_feat[r_begin:r_end, :]
         else:
+            if self.output_index:
+                return self.test[s_begin:s_end, :], self.test_labels[r_begin:r_end, :], self.test_data_X_time_feat[s_begin:s_end, :], self.test_data_y_time_feat[r_begin:r_end, :], index
             return self.test[s_begin:s_end, :], self.test_labels[r_begin:r_end, :], self.test_data_X_time_feat[s_begin:s_end, :], self.test_data_y_time_feat[r_begin:r_end, :]
 
 

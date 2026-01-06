@@ -30,13 +30,13 @@ do
       --e_layers 2 \
       --d_model 16 \
       --d_ff 32 \
-      --dropout 0.1 \
-      --channel_independence 1 \
+      --dropout 0.2 \
+      --channel_independence 0 \
       --des 'Exp' \
       --train_epochs 10 \
       --down_sampling_layers 3 \
       --down_sampling_method avg \
       --down_sampling_window 2 \
       --gpu 0 \
-      --itr 1 --batch_size 128 --learning_rate 0.01 >logs/LongForecasting/$model_name/'line_'$seq_len'_'$pred_len.log
+      --itr 1 --batch_size 256 --learning_rate 0.001 >logs/LongForecasting/$model_name/'line_'$seq_len'_'$pred_len.log
 done
