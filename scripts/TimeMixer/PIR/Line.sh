@@ -8,14 +8,14 @@ fi
 seq_len=14
 model_name=PIR
 
-root_path_name=./dataset/line_seqdata/
-data_path_name=train_seq_data_dense__X.csv
+root_path_name=/media/cfs/luohao163/test_aiflow2/PIR/dataset/line_seqdata/
+data_path_name=train_seq_data
 data_name=line
 
 for pred_len in 1 # 192 336 720
 do
-    python -u run.py \
-      --is_training 1 \
+    /opt/conda/bin/python -u run.py \
+      --is_training 3 \
       --root_path $root_path_name \
       --data_path $data_path_name \
       --model_id $model_name'_'$seq_len'_'$pred_len \
@@ -34,13 +34,14 @@ do
       --down_sampling_method avg \
       --down_sampling_window 2 \
       --dropout 0.2 \
-      --channel_independence 0 \
+      --channel_independence 1 \
       --refine_d_model 128 \
       --refine_d_ff 128 \
       --refine_layers 1 \
       --refine_lr 1e-4 \
       --retrieval_num 50 \
       --des 'Exp' \
+      --train_epochs 20 \
       --gpu 1 \
-      --itr 1 --batch_size 64 --learning_rate 0.0001 >logs/LongForecasting/TimeMixer/$model_name'_Line_'$seq_len'_'$pred_len.log
+      --itr 1 --batch_size 128 --learning_rate 0.0001
 done

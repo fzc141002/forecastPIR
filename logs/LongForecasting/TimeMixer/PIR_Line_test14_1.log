@@ -1,0 +1,41 @@
+Args in experiment:
+Namespace(task_name='long_term_forecast', is_training=2, model_id='PIR_14_1', model='PIR', checkpoints='./checkpoints/', backbone='TimeMixer', bakcbone_checkpoints='./checkpoints/backbone/', load_pretrained_backbone=2, output_index=1, refine_epochs=10, refine_d_model=128, refine_d_ff=128, refine_lr=0.0001, refine_layers=1, retrieval_num=50, retrieval_stride=1, including_time_features=1, batch_size=128, percent=100, data='line', root_path='/media/cfs/luohao163/test_aiflow2/PIR/dataset/line_seqdata/', data_path='train_seq_data', features='MS', target='OT', freq='h', seq_len=14, label_len=0, pred_len=1, seasonal_patterns='Monthly', inverse=False, top_k=5, num_kernels=6, enc_in=3, dec_in=7, c_out=3, d_model=16, n_heads=4, e_layers=2, d_layers=1, d_ff=32, moving_avg=25, factor=1, distil=True, dropout=0.2, embed='timeF', activation='gelu', output_attention=False, down_sampling_layers=3, down_sampling_window=2, down_sampling_method='avg', channel_independence=1, decomp_method='moving_avg', use_norm=1, period_len=1, num_workers=0, itr=1, train_epochs=20, patience=3, learning_rate=0.0001, des='Exp', loss='MSE', lradj='type1', use_amp=False, use_gpu=False, gpu=1, use_multi_gpu=False, devices='0,1,2,3', p_hidden_dims=[128, 128], p_hidden_layers=2)
+Use CPU
+>>>>>>>testing : long_term_forecast_PIR_14_1_PIR_line_ftMS_sl14_ll0_pl1_dm16_nh4_el2_dl1_df32_fc1_ebtimeF_dtTrue_Exp_0<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+test: (886158, 3)
+val: (2271752, 3)
+test 63297
+loading model
+test: (886158, 3)
+val: (2271752, 3)
+retrieval 162268
+*******Constructing the Retrieval Indexes*********
+	iters: 100, epoch: 1
+	speed: 0.0053s/iter; left time: 6.2291s
+	iters: 200, epoch: 1
+	speed: 0.0050s/iter; left time: 5.3312s
+	iters: 300, epoch: 1
+	speed: 0.0050s/iter; left time: 4.8494s
+	iters: 400, epoch: 1
+	speed: 0.0052s/iter; left time: 4.4972s
+	iters: 500, epoch: 1
+	speed: 0.0057s/iter; left time: 4.3939s
+	iters: 600, epoch: 1
+	speed: 0.0055s/iter; left time: 3.6718s
+	iters: 700, epoch: 1
+	speed: 0.0055s/iter; left time: 3.1264s
+	iters: 800, epoch: 1
+	speed: 0.0051s/iter; left time: 2.3866s
+	iters: 900, epoch: 1
+	speed: 0.0052s/iter; left time: 1.9013s
+	iters: 1000, epoch: 1
+	speed: 0.0051s/iter; left time: 1.3769s
+	iters: 1100, epoch: 1
+	speed: 0.0055s/iter; left time: 0.9364s
+	iters: 1200, epoch: 1
+	speed: 0.0053s/iter; left time: 0.3680s
+*******Finishing the Retrieval Indexes*********
+loading model ./checkpoints/long_term_forecast_PIR_14_1_PIR_line_ftMS_sl14_ll0_pl1_dm16_nh4_el2_dl1_df32_fc1_ebtimeF_dtTrue_Exp_0/checkpoint.pth
+test shape: (63297, 1, 1) (63297, 1, 1)
+mse:15555.4453125, mae:66.12889862060547, mape:0.8991499543190002
+mse:15555.445,mae:66.129

@@ -9,6 +9,8 @@ import os
 import time
 import warnings
 import numpy as np
+from datetime import datetime
+import pandas as pd
 
 warnings.filterwarnings('ignore')
 
@@ -34,6 +36,7 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
 
     def _select_criterion(self):
         criterion = nn.MSELoss()
+        # criterion = nn.L1Loss()
         return criterion
 
     def vali(self, vali_data, vali_loader, criterion, mode):
@@ -93,6 +96,7 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
             backbone_path = os.path.join(self.args.bakcbone_checkpoints, setting)
             pretrain_backbone_path = backbone_path + '/' + 'checkpoint.pth'
             self.model.load_state_dict(torch.load(pretrain_backbone_path, map_location=self.device))
+            print("Load model from {}".format(pretrain_backbone_path))
             vali_loss = self.vali(vali_data, vali_loader, criterion, mode='pretrain')
             test_loss = self.vali(test_data, test_loader, criterion, mode='pretrain')
             print("Vali Loss: {0:.7f} Test Loss: {1:.7f}".format(vali_loss, test_loss))
@@ -102,6 +106,7 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
             backbone_path = backbone_path.replace('PIR', self.args.backbone)
             pretrain_backbone_path = backbone_path + '/' + 'checkpoint.pth'
             self.model.model.load_state_dict(torch.load(pretrain_backbone_path, map_location=self.device))
+            print("Load model from {}".format(pretrain_backbone_path))
             vali_loss = self.vali(vali_data, vali_loader, criterion, mode='pretrain')
             test_loss = self.vali(test_data, test_loader, criterion, mode='pretrain')
             print("Vali Loss: {0:.7f} Test Loss: {1:.7f}".format(vali_loss, test_loss))
@@ -194,11 +199,14 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
                 outputs, quality = outputs
                 outputs = outputs[:, -self.args.pred_len:, f_dim:]
                 batch_y = batch_y[:, -self.args.pred_len:, f_dim:].to(self.device)
+                # 是每个通道都要评估，还是只评估目标通道呢？
+                intermediate_results = quality[0][:, -self.args.pred_len:, f_dim:]
+                loss_estimated = quality[1][:, f_dim: ,-self.args.pred_len:]
 
-                intermediate_results_loss = (criterion_quality(quality[0], batch_y).detach()
+                intermediate_results_loss = (criterion_quality(intermediate_results, batch_y).detach()
                                              .permute(0, 2, 1).mean(-1, keepdim=True))
                 pred_loss = criterion(outputs, batch_y)
-                quality_loss = criterion_MAE(quality[1], intermediate_results_loss)
+                quality_loss = criterion_MAE(loss_estimated, intermediate_results_loss)
                 loss = pred_loss + quality_loss
 
                 train_loss.append(pred_loss.item())
@@ -268,6 +276,9 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
             print('loading model')
             train_data_retrieval, train_loader_retrieval = self._get_data(flag='retrieval')
             self.prepare_retrieval_index(train_data_retrieval, train_loader_retrieval)
+            
+            pir_model_path = os.path.join(self.args.checkpoints + setting, 'checkpoint.pth')
+            print(f'loading model {pir_model_path}')
             self.model.load_state_dict(
                 torch.load(os.path.join(self.args.checkpoints + setting, 'checkpoint.pth'), map_location=self.device))
 
@@ -347,3 +358,83 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
         np.save(folder_path + 'true.npy', trues)
 
         return mae, mse
+
+
+    def predict(self, setting, test=0):
+        test_data, test_loader = self._get_data(flag='test')
+        if test:
+            pir_model_path = os.path.join(self.args.checkpoints + setting, 'checkpoint.pth')
+            print(f'loading model {pir_model_path}')
+            train_data_retrieval, train_loader_retrieval = self._get_data(flag='retrieval')
+            self.prepare_retrieval_index(train_data_retrieval, train_loader_retrieval)
+            self.model.load_state_dict(
+                torch.load(pir_model_path, map_location=self.device))
+
+        preds = []
+        folder_path = './test_results/' + setting + '/'
+        if not os.path.exists(folder_path):
+            os.makedirs(folder_path)
+
+        self.model.eval()
+        with torch.no_grad():
+            for i, (batch_x, batch_y, batch_x_mark, batch_y_mark, index) in enumerate(test_loader):
+                batch_x = batch_x.float().to(self.device)
+                batch_y = batch_y.float().to(self.device)
+
+                batch_x_mark = batch_x_mark.float().to(self.device)
+                batch_y_mark = batch_y_mark.float().to(self.device)
+
+                # decoder input
+                dec_inp = torch.zeros_like(batch_y[:, -self.args.pred_len:, :]).float()
+                dec_inp = torch.cat([batch_y[:, :self.args.label_len, :], dec_inp], dim=1).float().to(self.device)
+                # encoder - decoder
+
+                outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark, mode='refine')
+                outputs, quality = outputs
+
+                f_dim = -1 if self.args.features == 'MS' else 0
+                outputs = outputs[:, -self.args.pred_len:, :]
+                outputs = outputs.detach().cpu().numpy()
+
+                outputs = outputs[:, :, f_dim:]
+
+                preds.append(outputs)
+
+        preds = np.array(preds, dtype=object)
+        preds = np.concatenate(preds, axis=0)
+
+        print('predict successfully! preds shape:', preds.shape)
+
+        # np.save(folder_path + 'pred.npy', preds)
+        self.save_predictions_to_csv(preds.reshape(-1))
+
+        return preds
+
+
+    def save_predictions_to_csv(self, predictions):
+        """保存预测结果为CSV文件"""
+        # 创建输出目录
+        output_dir = self.args.root_path
+        os.makedirs(output_dir, exist_ok=True)
+        # 生成输出文件名
+        output_file = os.path.join(output_dir, f'predictions.csv')
+
+        test_data_y = pd.read_csv(os.path.join(self.args.root_path, 'combine_data_y.csv'))
+
+        predict_datetime_str = test_data_y['line_date'].astype(str) + ' ' + test_data_y['depart_time'].astype(str)
+        predict_datetime = pd.to_datetime(predict_datetime_str, format='%Y-%m-%d %H:%M:%S')
+        # 获取当前时间
+        current_time = datetime.now()
+        time_diff = predict_datetime - current_time
+
+        test_data_y['volume_detail'] = pd.Series(predictions)
+        test_data_y['hours_to_prediction'] = (time_diff.dt.total_seconds() / 3600).astype(int)
+
+        # 创建DataFrame并保存为CSV
+        test_data_y.to_csv(output_file, index=False, encoding='utf-8')
+
+        print(f"预测结果已保存为CSV文件: {output_file}")
+        print(f"预测样本数: {len(predictions)}")
+        print("注意：这些列名是原始特征名称，但数值是模型预测的结果")
+
+        return output_file

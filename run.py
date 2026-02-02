@@ -142,7 +142,7 @@ if __name__ == '__main__':
         Exp = Exp_Long_Term_Forecast
         args.output_index = 0
 
-    if args.is_training:
+    if args.is_training == 1:
         mae_list, mse_list = [], []
         for ii in range(args.itr):
             # setting record of experiments
@@ -176,7 +176,8 @@ if __name__ == '__main__':
             mse_list.append(mse)
             torch.cuda.empty_cache()
         print('mse:{0:.3f},mae:{1:.3f}'.format(np.mean(mse_list), np.mean(mae_list)))
-    else:
+    elif args.is_training == 2:
+        # test
         mae_list, mse_list = [], []
         for ii in range(args.itr):
             setting = '{}_{}_{}_{}_ft{}_sl{}_ll{}_pl{}_dm{}_nh{}_el{}_dl{}_df{}_fc{}_eb{}_dt{}_{}_{}'.format(
@@ -206,3 +207,31 @@ if __name__ == '__main__':
             mse_list.append(mse)
             torch.cuda.empty_cache()
         print('mse:{0:.3f},mae:{1:.3f}'.format(np.mean(mse_list), np.mean(mae_list)))
+    else:
+        # predict online
+        for ii in range(args.itr):
+            setting = '{}_{}_{}_{}_ft{}_sl{}_ll{}_pl{}_dm{}_nh{}_el{}_dl{}_df{}_fc{}_eb{}_dt{}_{}_{}'.format(
+                args.task_name,
+                args.model_id,
+                args.model,
+                args.data,
+                args.features,
+                args.seq_len,
+                args.label_len,
+                args.pred_len,
+                args.d_model,
+                args.n_heads,
+                args.e_layers,
+                args.d_layers,
+                args.d_ff,
+                args.factor,
+                args.embed,
+                args.distil,
+                args.des, ii)
+
+            exp = Exp(args)  # set experiments
+            print('>>>>>>>predicting : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
+            torch.cuda.empty_cache()
+            exp.predict(setting, test=1)
+            torch.cuda.empty_cache()
+        # print('mse:{0:.3f},mae:{1:.3f}'.format(np.mean(mse_list), np.mean(mae_list)))

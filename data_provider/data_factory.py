@@ -1,28 +1,9 @@
-from data_provider.data_loader import Dataset_ETT_hour, Dataset_ETT_minute, Dataset_Custom, Dataset_M4, PSMSegLoader, \
-    MSLSegLoader, SMAPSegLoader, SMDSegLoader, SWATSegLoader, UEAloader, Dataset_PEMS, Dataset_Solar, LineDataLoader
+from data_provider.data_loader import LineDataLoaderOnline
 from data_provider.uea import collate_fn
 from torch.utils.data import DataLoader
 
 data_dict = {
-    'ETTh1': Dataset_ETT_hour,
-    'ETTh2': Dataset_ETT_hour,
-    'ETTm1': Dataset_ETT_minute,
-    'ETTm2': Dataset_ETT_minute,
-    'traffic': Dataset_Custom,
-    'electricity': Dataset_Custom,
-    'exchange_rate': Dataset_Custom,
-    'weather': Dataset_Custom,
-    'custom': Dataset_Custom,
-    'solar': Dataset_Solar,
-    'pems': Dataset_PEMS,
-    'm4': Dataset_M4,
-    'PSM': PSMSegLoader,
-    'MSL': MSLSegLoader,
-    'SMAP': SMAPSegLoader,
-    'SMD': SMDSegLoader,
-    'SWAT': SWATSegLoader,
-    'UEA': UEAloader,
-    'line': LineDataLoader,
+    'line': LineDataLoaderOnline,
 }
 
 
