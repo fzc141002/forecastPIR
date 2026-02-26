@@ -40,7 +40,7 @@ do
       --refine_layers 1 \
       --refine_lr 1e-4 \
       --retrieval_num 50 \
-      --des 'Exp' \
+      --des 'Exp_test' \
       --train_epochs 20 \
       --gpu 1 \
       --itr 1 --batch_size 128 --learning_rate 0.0001 >logs/LongForecasting/TimeMixer/$model_name'_Line_test_'$seq_len'_'$pred_len.log

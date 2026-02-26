@@ -54,7 +54,7 @@ def write_combined_data_to_hive(spark, df):
 
     # 优化的写入方式
     spark_df.write.mode("overwrite") \
-            .insertInto("app.app_cust_aid_pir_feature_det_d")
+            .insertInto("app.app_cust_aid_pir_feature_with_multi_det_d")
 
 
 def write_results_to_hive(spark, df):
@@ -71,7 +71,7 @@ def write_results_to_hive(spark, df):
     
     # 优化的写入方式
     spark_df.write.mode("overwrite") \
-            .insertInto("app.app_cust_aid_pir_result_det_d")
+            .insertInto("app.app_cust_aid_pir_result_with_multi_det_d")
 
 
 if __name__ == "__main__":
@@ -98,8 +98,8 @@ if __name__ == "__main__":
 
     default_base_date = datetime.now()
     default_base_date_str = default_base_date.strftime('%Y-%m-%d')
-    default_combined_data_input = "/media/cfs/luohao163/test_aiflow2/PIR/dataset/line_seqdata/combined_data.csv"
-    default_predict_results_input = "/media/cfs/luohao163/test_aiflow2/PIR/dataset/line_seqdata/predictions.csv"
+    default_combined_data_input = "/media/cfs/luohao163/test_aiflow2/PIR_V2/dataset/line_seqdata/combined_data.csv"
+    default_predict_results_input = "/media/cfs/luohao163/test_aiflow2/PIR_V2/dataset/line_seqdata/predictions.csv"
 
     parser.add_argument("--datetime", type=str, default=default_base_date_str,
                        help="Base date for processing")

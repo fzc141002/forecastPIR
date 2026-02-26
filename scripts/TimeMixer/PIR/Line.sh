@@ -8,7 +8,7 @@ fi
 seq_len=14
 model_name=PIR
 
-root_path_name=/media/cfs/luohao163/test_aiflow2/PIR/dataset/line_seqdata/
+root_path_name=/media/cfs/luohao163/test_aiflow2/PIR_V2/dataset/line_seqdata/
 data_path_name=train_seq_data
 data_name=line
 
@@ -40,7 +40,7 @@ do
       --refine_layers 1 \
       --refine_lr 1e-4 \
       --retrieval_num 50 \
-      --des 'Exp' \
+      --des 'Exp_test' \
       --train_epochs 20 \
       --gpu 1 \
       --itr 1 --batch_size 128 --learning_rate 0.0001

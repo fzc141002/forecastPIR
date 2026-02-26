@@ -36,7 +36,7 @@ def initial_past_book_data(spark, past_start_date, past_end_date):
                 END AS volume_detail,
                 linked_volume_detail AS linked_volume_detail
             FROM
-            	app.app_dis_moirai_line_linked_det_d
+            	app.app_cust_dis_aid_compute_pre_feature_det_d
             WHERE
             	dt >= '{past_start_date}'
                 AND dt <= '{past_end_date}'	
@@ -52,30 +52,6 @@ def initial_real_time_book_data(spark, real_time_start_dt, real_time_start_depar
     """实时委托书信息"""
     sql = f"""
         WITH
-        	multiple_items AS
-        	(
-        		SELECT
-        			trans_job_code
-        		FROM
-        			app.app_tfc_vrp_trans_book_bill
-        		WHERE
-        			dt >= '{real_time_start_dt}'
-        			AND status IN(20, 80, 90, 95, 100)
-        			AND trans_way != 1
-        			AND route_line_code IS NOT NULL
-        			AND route_line_code != ''
-        			AND begin_node_sub_type_name != 'DP虚拟运作部'
-        		GROUP BY
-        			trans_job_code
-        		HAVING
-        			COUNT(DISTINCT trans_job_item_code) > 1
-        			AND
-        			(
-        				COUNT(DISTINCT begin_node_code) > 1
-        				OR COUNT(DISTINCT end_node_code) > 1
-        			)
-        	)
-        	,
         	ranked_records AS
         	(
         		SELECT
@@ -110,10 +86,6 @@ def initial_real_time_book_data(spark, real_time_start_dt, real_time_start_depar
         			AND route_line_code IS NOT NULL
         			AND route_line_code != ''
         			AND begin_node_sub_type_name != 'DP虚拟运作部'
-        			AND trans_job_code NOT IN
-        			(
-        				SELECT trans_job_code FROM multiple_items
-        			)
         	)
         	,
         	final_records AS
@@ -833,7 +805,7 @@ def main():
                             default=(datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d'),
                             help="数据日期，格式: YYYY-MM-DD")
         parser.add_argument("--output_dir", type=str,
-                            default="/media/cfs/luohao163/test_aiflow2/PIR/dataset/line_seqdata/",
+                            default="/media/cfs/luohao163/test_aiflow2/PIR_V2/dataset/line_seqdata/",
                             help="输出目录")
 
         args = parser.parse_args()
@@ -882,6 +854,24 @@ def main():
         print("=== 异常值处理 ===")
         combined_df = handle_outliers(combined_df)
         print(f"异常值处理后数据形状: {combined_df.shape}")
+
+        # 5. 处理depart_time为空的线路
+        print("=== 处理depart_time为空的线路 ===")
+        # 找到depart_time为空的行
+        empty_depart_time_mask = combined_df['depart_time'].isna() | (combined_df['depart_time'] == '')
+        
+        if empty_depart_time_mask.any():
+            # 获取这些行对应的line_code
+            problematic_line_codes = combined_df[empty_depart_time_mask]['line_code'].unique()
+            print(f"发现 {len(problematic_line_codes)} 个线路的depart_time为空: {problematic_line_codes}")
+            
+            # 从数据表中删除所有具有这些line_code的行
+            before_count = len(combined_df)
+            combined_df = combined_df[~combined_df['line_code'].isin(problematic_line_codes)]
+            after_count = len(combined_df)
+            print(f"删除depart_time为空的线路数据: 删除前 {before_count} 行，删除后 {after_count} 行")
+        else:
+            print("未发现depart_time为空的行")
 
         # 5. 添加日期特征
         print("=== 添加日期特征 ===")

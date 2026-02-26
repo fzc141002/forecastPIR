@@ -19,8 +19,8 @@ class LineDataLoaderOnline(Dataset):
         seq_feat = ['linked_volume_detail', 'forecast_value', 'volume_detail']
         time_feat = ['month', 'day', 'dayofweek', 'quarter', 'is_weekend']
 
-        train_data_X = pd.read_csv(os.path.join(root_path, 'retrieval_data_X.csv'))
-        train_data_y = pd.read_csv(os.path.join(root_path, 'retrieval_data_y.csv'))
+        train_data_X = pd.read_csv(os.path.join(root_path, 'retrieval__X_new.csv'))
+        train_data_y = pd.read_csv(os.path.join(root_path, 'retrieval__Y_new.csv'))
 
         test_data_X = pd.read_csv(os.path.join(root_path, 'combined_data.csv'))
         test_data_y = pd.read_csv(os.path.join(root_path, 'combine_data_y.csv'))
