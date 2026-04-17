@@ -508,12 +508,12 @@ if __name__ == "__main__":
     processor = TimeSeriesProcessor(
         seq_length=14,
         pred_length=1,
-        feature_cols=['volume_detail', 'linked_volume_detail', 'forecast_value']
+        feature_cols=['volume_detail']
     )
 
     # 处理数据
     X, y, report = processor.process_pipeline(
-        file_path='./line_data_train.csv',
+        file_path='/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_line_seqdata/train_data.csv',
         save_path='./train_seq_data_dense_'
     )
 
