@@ -1,9 +1,10 @@
-from data_provider.data_loader import LineDataLoaderOnline
+from data_provider.data_loader import LineDataLoaderOnline, LineDataLoader
 from data_provider.uea import collate_fn
 from torch.utils.data import DataLoader
 
 data_dict = {
-    'line': LineDataLoaderOnline,
+    'online': LineDataLoaderOnline,
+    'line': LineDataLoader,
 }
 
 

@@ -194,7 +194,7 @@ class TimeSeriesProcessor:
         cleaned_df[self.time_col] = pd.to_datetime(cleaned_df[self.time_col])
 
         # 5. 新增od特征列
-        df['od'] = df['start_node_code'].astype(str) + '|' + df['end_node_code'].astype(str)
+        cleaned_df['od'] = cleaned_df['start_node_code'].astype(str) + '|' + cleaned_df['end_node_code'].astype(str)
 
         return cleaned_df
 
@@ -205,7 +205,7 @@ class TimeSeriesProcessor:
         """
         feature_df = df.copy()
 
-        select_feat = ['line_date', 'line_code'] + self.feature_cols + ['month', 'day', 'dayofweek', 'quarter', 'is_weekend']
+        select_feat = ['line_date', 'line_code'] + self.feature_cols + ['month', 'day', 'dayofweek', 'quarter', 'is_weekend'] + ['od_hash', 'depart_time', 'line_type']
 
         # 1. 时间特征
         # feature_df['year'] = feature_df[self.time_col].dt.year
@@ -215,45 +215,16 @@ class TimeSeriesProcessor:
         feature_df['quarter'] = feature_df[self.time_col].dt.quarter / 4 - 0.5
         feature_df['is_weekend'] = feature_df['dayofweek'].isin([5, 6]).astype(int) - 0.5
 
-        # 2. 滞后特征
-        # for col in [self.target_col, 'linked_volume_detail', 'forecast_value']:
-        #     if col in feature_df.columns:
-        #         for lag in [1, 3, 7, 14]:
-        #             feature_df[f'{col}_lag_{lag}'] = feature_df.groupby(self.channel_col)[col].transform(lambda x: x.shift(lag))
-        #
-        # # 3. 滚动统计特征
-        # for col in [self.target_col, 'linked_volume_detail']:
-        #     if col in feature_df.columns:
-        #         # 滚动均值
-        #         feature_df[f'{col}_ma_7'] = feature_df.groupby(self.channel_col)[col].transform(
-        #             lambda x: x.rolling(window=7, min_periods=1).mean()
-        #         )
-        #         feature_df[f'{col}_ma_14'] = feature_df.groupby(self.channel_col)[col].transform(
-        #             lambda x: x.rolling(window=14, min_periods=1).mean()
-        #         )
-        #
-        #         # 滚动标准差
-        #         feature_df[f'{col}_std_7'] = feature_df.groupby(self.channel_col)[col].transform(
-        #             lambda x: x.rolling(window=7, min_periods=1).std()
-        #         )
-        #
-        #         # 滚动最大值和最小值
-        #         feature_df[f'{col}_max_7'] = feature_df.groupby(self.channel_col)[col].transform(
-        #             lambda x: x.rolling(window=7, min_periods=1).max()
-        #         )
-        #         feature_df[f'{col}_min_7'] = feature_df.groupby(self.channel_col)[col].transform(
-        #             lambda x: x.rolling(window=7, min_periods=1).min()
-        #         )
-
-        # 4. 比率特征
-        # if all(col in feature_df.columns for col in ['volume_detail', 'linked_volume_detail', 'forecast_value']):
-        #     feature_df['volume_ratio'] = feature_df['volume_detail'] / (feature_df['linked_volume_detail'] + 1e-8)
-        #     feature_df['forecast_accuracy'] = 1 - np.abs(feature_df['volume_detail'] - feature_df['forecast_value']) / (
-        #                 feature_df['volume_detail'] + 1e-8)
-
         # 5. 业务特征
-        # feature_df['business_type'] = feature_df['business_type'].map({'11': 'B', '14': 'C'})
-        # feature_df['line_type'] = feature_df['line_type'].astype(str)
+        # 短途传站只有10,11
+        feature_df.loc[feature_df['line_type'] == 10, 'line_type'] = -0.5
+        feature_df.loc[feature_df['line_type'] == 11, 'line_type'] = 0.5
+
+        # 6. od特征使用hash数值化
+        feature_df['od_hash'] = feature_df['od'].apply(lambda x: hash(x) % 15000)
+
+        # 7. 新增depart_time数值化特征，depart_time是12:35:00形式的字符串，每半小时1个值，共48个值
+        feature_df['depart_time'] = feature_df['depart_time'].apply(lambda x: int(x.split(':')[0]) * 2 + int(x.split(':')[1]) // 30) / 48
 
         return feature_df[select_feat]
 
@@ -346,26 +317,28 @@ class TimeSeriesProcessor:
             channel_targets = []
 
             # 实际仅支持pred_length=1。如果pred_length>1，还需要考虑目标序列的时间连续性
-            for i in range(len(channel_data) - 1, self.seq_length - 1, -1):
+            for i in range(len(channel_data) - self.pred_length, self.seq_length - 1, -1):
                 # 相对于某个目标时间，如果特征太稀疏，则跳过。必须包含等于，防止刚好补充的全是空值
-                day_diff = channel_data.iloc[i][self.time_col] - channel_data.iloc[i - self.seq_length][self.time_col]
-                if  day_diff >= pd.Timedelta(days=self.seq_length * 2):
-                    print(f"通道 {channel} 的目标样本 {channel_data.iloc[i][self.time_col]} 特征稀疏: {day_diff.days} >= {self.seq_length * 2}")
+                hist_day_diff = channel_data.iloc[i][self.time_col] - channel_data.iloc[i - self.seq_length][self.time_col]
+                future_day_diff = channel_data.iloc[i + self.pred_length - 1][self.time_col] - channel_data.iloc[i][self.time_col]
+                if  hist_day_diff >= pd.Timedelta(days=self.seq_length * 2):
+                    print(f"通道 {channel} 的目标样本 {channel_data.iloc[i][self.time_col]} 特征稀疏: {hist_day_diff.days} >= {self.seq_length * 2}")
                     continue
 
-                if day_diff == pd.Timedelta(days=self.seq_length):
+                if hist_day_diff == pd.Timedelta(days=self.seq_length) and future_day_diff == pd.Timedelta(days=self.pred_length - 1):
                     # 直接提取序列
                     sequence = channel_data.iloc[i - self.seq_length:i]
-
+                    target = channel_data.iloc[i:i + self.pred_length]
                 else:
                     # 先填补时间序列
                     start_period = channel_data.iloc[i][self.time_col] - pd.Timedelta(days=self.seq_length)
+                    end_period = channel_data.iloc[i][self.time_col] + pd.Timedelta(days=self.pred_length - 1)
                     past_date_range = pd.date_range(start=start_period,
-                                                    end=channel_data.iloc[i][self.time_col] - pd.Timedelta(days=1),
+                                                    end=end_period,
                                                     freq='D')
-                    sequence = self.supplementation_past_group(channel_data, past_date_range)
-
-                target = channel_data.iloc[i:i + self.pred_length]
+                    supplementation_df = self.supplementation_past_group(channel_data, past_date_range)
+                    sequence = supplementation_df.iloc[:self.seq_length]
+                    target = supplementation_df.iloc[self.seq_length:self.seq_length + self.pred_length]
 
                 channel_sequences.append(sequence)
                 channel_targets.append(target)
@@ -414,11 +387,12 @@ class TimeSeriesProcessor:
             channel_targets = []
 
             # 实际仅支持pred_length=1。如果pred_length>1，还需要考虑目标序列的时间连续性
-            for i in range(len(channel_data) - 1, self.seq_length - 1, -1):
+            for i in range(len(channel_data) - self.pred_length, self.seq_length - 1, -1):
                 # 相对于某个目标时间，如果特征太稀疏，则跳过。必须包含等于，防止刚好补充的全是空值
                 day_diff = channel_data.iloc[i][self.time_col] - channel_data.iloc[i - self.seq_length][self.time_col]
+                future_day_diff = channel_data.iloc[i + self.pred_length - 1][self.time_col] - channel_data.iloc[i][self.time_col]
 
-                if day_diff == pd.Timedelta(days=self.seq_length):
+                if day_diff == pd.Timedelta(days=self.seq_length) and future_day_diff == pd.Timedelta(days=self.pred_length - 1):
                     # 直接提取序列
                     sequence = channel_data.iloc[i - self.seq_length:i]
                     target = channel_data.iloc[i:i + self.pred_length]
@@ -470,8 +444,8 @@ class TimeSeriesProcessor:
 
         # 6. 创建序列
         print("6. 创建序列...")
-        # X, y = self.create_sequences(cleaned_df)
-        X, y = self.create_dense_sequences(cleaned_df)
+        X, y = self.create_sequences(cleaned_df)
+        # X, y = self.create_dense_sequences(cleaned_df)
 
         # 7. 数据质量报告
         quality_report = {
@@ -494,9 +468,11 @@ class TimeSeriesProcessor:
 
         # 保存处理结果
         if save_path:
+            print(f"开始保存数据......")
             # np.savez(save_path, X=X, y=y)
-            X.to_csv(f'{save_path}_X.csv')
-            y.to_csv(f'{save_path}_y.csv')
+            X.to_parquet(f'{save_path}_X.parquet', engine='pyarrow', compression='snappy')
+            y.to_parquet(f'{save_path}_y.parquet', engine='pyarrow', compression='snappy')
+            # y.to_csv(f'{save_path}_y.csv')
             print(f"数据已保存到: {save_path}")
 
         return X, y, quality_report
@@ -507,14 +483,14 @@ if __name__ == "__main__":
     # 初始化处理器
     processor = TimeSeriesProcessor(
         seq_length=14,
-        pred_length=1,
+        pred_length=2,
         feature_cols=['volume_detail']
     )
 
     # 处理数据
     X, y, report = processor.process_pipeline(
-        file_path='/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_line_seqdata/train_data.csv',
-        save_path='./train_seq_data_dense_'
+        file_path='/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_line_seqdata/test_data.csv',
+        save_path='/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_line_seqdata/test_seq_data_'
     )
 
     # 打印数据质量报告

@@ -8,14 +8,14 @@ fi
 seq_len=14
 model_name=PIR
 
-root_path_name=/media/cfs/luohao163/test_aiflow2/PIR_V2/dataset/line_seqdata/
+root_path_name=/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_line_seqdata/
 data_path_name=train_seq_data
 data_name=line
 
-for pred_len in 1 # 192 336 720
+for pred_len in 2 # 192 336 720
 do
-    /opt/conda/bin/python -u run.py \
-      --is_training 3 \
+    python -u run.py \
+      --is_training 1 \
       --root_path $root_path_name \
       --data_path $data_path_name \
       --model_id $model_name'_'$seq_len'_'$pred_len \
@@ -25,8 +25,8 @@ do
       --features MS \
       --seq_len $seq_len \
       --pred_len $pred_len \
-      --enc_in 3 \
-      --c_out 3 \
+      --enc_in 1 \
+      --c_out 1 \
       --e_layers 2 \
       --d_model 16 \
       --d_ff 32 \
@@ -39,9 +39,9 @@ do
       --refine_d_ff 128 \
       --refine_layers 1 \
       --refine_lr 1e-4 \
-      --retrieval_num 50 \
-      --des 'Exp_test' \
-      --train_epochs 20 \
+      --retrieval_num 30 \
+      --des 'short-add-f' \
+      --refine_epochs 1 \
       --gpu 1 \
-      --itr 1 --batch_size 128 --learning_rate 0.0001
+      --itr 1 --batch_size 128 --learning_rate 0.001 >logs/LongForecasting/TimeMixer/$model_name'_Line_'$seq_len'_'$pred_len.log
 done
