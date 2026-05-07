@@ -87,10 +87,10 @@ class LineDataLoader(Dataset):
 
         train_data_X = pd.read_parquet(os.path.join(root_path, f"{data_path}__X.parquet"))
         train_data_y = pd.read_parquet(os.path.join(root_path, f"{data_path}__y.parquet"))
-        test_data_X = pd.read_parquet(os.path.join(root_path, 'test_seq_data__X.parquet'))
-        test_data_y = pd.read_parquet(os.path.join(root_path, 'test_seq_data__y.parquet'))
-        retrieval_data_X = pd.read_parquet(os.path.join(root_path, 'train_seq_data_dense__X.parquet'))
-        retrieval_data_y = pd.read_parquet(os.path.join(root_path, 'train_seq_data_dense__y.parquet'))
+        test_data_X = pd.read_parquet(os.path.join(root_path, 'test_all_seq_data__X.parquet'))
+        test_data_y = pd.read_parquet(os.path.join(root_path, 'test_all_seq_data__y.parquet'))
+        retrieval_data_X = pd.read_parquet(os.path.join(root_path, 'r_all_seq_data__X.parquet'))
+        retrieval_data_y = pd.read_parquet(os.path.join(root_path, 'r_all_seq_data__y.parquet'))
 
         train_data = train_data_X[seq_feat].values
         train_data_label = train_data_y[seq_feat].values
@@ -138,7 +138,7 @@ class LineDataLoader(Dataset):
         elif self.flag == 'test':
             return self.test.shape[0] // self.seq_len
         else:
-            return self.val.shape[0] // self.seq_len
+            return self.retrieval.shape[0] // self.seq_len
 
     def __getitem__(self, index):
 

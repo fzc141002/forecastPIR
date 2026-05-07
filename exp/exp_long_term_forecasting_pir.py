@@ -35,7 +35,8 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
         return model_optim
 
     def _select_criterion(self):
-        criterion = nn.MSELoss()
+        criterion = nn.SmoothL1Loss()
+        # criterion = nn.MSELoss()
         # criterion = nn.L1Loss()
         return criterion
 
@@ -171,8 +172,8 @@ class Exp_Long_Term_Forecast_PIR(Exp_Basic):
 
         self.prepare_retrieval_index(train_data_retrieval, train_loader_retrieval)
         # person_sim = torch.FloatTensor(train_data.get_person_similarity()).to(self.device)
-        criterion_MAE = nn.L1Loss()
-        criterion_quality = nn.MSELoss(reduction='none')
+        criterion_MAE = nn.SmoothL1Loss()#nn.L1Loss()
+        criterion_quality = nn.SmoothL1Loss(reduction='none')#nn.MSELoss(reduction='none')
 
         for epoch in range(self.args.refine_epochs):
             iter_count = 0

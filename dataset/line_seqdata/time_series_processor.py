@@ -364,6 +364,67 @@ class TimeSeriesProcessor:
         return X, y
 
 
+    def create_sequences_pad_first(self, df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
+        """
+        创建时间序列序列
+        输出形状: [通道, 序列长度, 特征]
+        """
+        sequences = []
+        targets = []
+
+        df[self.time_col] = pd.to_datetime(df[self.time_col])
+
+        print(f"原通道数量: {len(df[self.channel_col].unique())}")
+        df = df.groupby(self.channel_col).filter(lambda x: len(x) >= self.total_length)
+        print(f"删除数据长度不足的通道后: {len(df[self.channel_col].unique())}")
+
+        for channel in df[self.channel_col].unique():
+            channel_data = df[df[self.channel_col] == channel].copy()
+            channel_data = channel_data.sort_values(self.time_col)
+
+            # 创建序列
+            channel_sequences = []
+            channel_targets = []
+
+            # pad
+            start_period = channel_data.iloc[0][self.time_col]
+            end_period = channel_data.iloc[-1][self.time_col]
+            past_date_range = pd.date_range(start=start_period,
+                                            end=end_period,
+                                            freq='D')
+            supplementation_df = self.supplementation_past_group(channel_data, past_date_range)
+
+            for i in range(len(supplementation_df) - self.pred_length, self.seq_length - 1, -1):
+                # 直接提取序列
+                sequence = supplementation_df.iloc[i - self.seq_length:i]
+                target = supplementation_df.iloc[i:i + self.pred_length]
+                
+                # 如果要预测的时序数据之和小于1，则跳过这个样本
+                target_sum = target[self.target_col].sum()
+                if target_sum < 1:
+                    print(f"通道 {channel} 的目标样本 {supplementation_df.iloc[i][self.time_col]} 预测值之和小于1: {target_sum}，跳过该样本")
+                    continue
+
+                channel_sequences.append(sequence)
+                channel_targets.append(target)
+
+            if channel_sequences:
+                sequences.extend(channel_sequences)
+                targets.extend(channel_targets)
+                # channel_names.extend([channel] * len(channel_sequences))
+
+        merged_sequence_df = pd.concat(sequences, ignore_index=True)
+        X = self.feature_engineering(merged_sequence_df)
+        merged_target_df = pd.concat(targets, ignore_index=True)
+        y = self.feature_engineering(merged_target_df)
+
+        print(f"序列数据形状: X={X.shape}, y={y.shape}")
+        print(f"通道数量: {len(df[self.channel_col].unique())}")
+        print(f"有效序列数量: {len(merged_target_df[self.channel_col].unique())}")
+
+        return X, y
+
+
     def create_dense_sequences(self, df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
         """
         创建时间序列序列
@@ -444,8 +505,9 @@ class TimeSeriesProcessor:
 
         # 6. 创建序列
         print("6. 创建序列...")
-        X, y = self.create_sequences(cleaned_df)
-        # X, y = self.create_dense_sequences(cleaned_df)
+        # X, y = self.create_sequences(cleaned_df)
+        X, y = self.create_dense_sequences(cleaned_df)
+        # X, y = self.create_sequences_pad_first(cleaned_df)
 
         # 7. 数据质量报告
         quality_report = {
@@ -489,8 +551,8 @@ if __name__ == "__main__":
 
     # 处理数据
     X, y, report = processor.process_pipeline(
-        file_path='/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_line_seqdata/test_data.csv',
-        save_path='/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_line_seqdata/test_seq_data_'
+        file_path='/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_new/sampled_line_data.csv',
+        save_path='/Users/luohao163/PycharmProjects/PIR_jd/dataset/short_new/r_seq_data_dense_'
     )
 
     # 打印数据质量报告
